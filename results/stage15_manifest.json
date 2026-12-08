@@ -1,0 +1,31 @@
+{
+ "written": "2026-12-08 10:39:20",
+ "code": {
+  "stage15_size_dependence.py": {
+   "sha256": "f76380b9957f1c3718d5267183f9d35003c26e72fc5cdd7293bddfe885e6de66",
+   "mtime": 1796665794.6543603
+  },
+  "stage11_time_series.py": {
+   "sha256": "0ae52cd9062ca131e552f39cc1b1db02f8fcd8b5f563b74ab0626fcc65e7a981",
+   "mtime": 1795063604.549138
+  },
+  "stage10_power_grid.py": {
+   "sha256": "832c1716ee19fccf7c46b14fbe45976e639d8163943e61d0dda06c9b9c29a618",
+   "mtime": 1794475305.75574
+  },
+  "stage9_sequential_qpe.py": {
+   "sha256": "6d799f9d015cdd4aa4027e317d7238ab8b7948b26819f61cc41a1b2ac1e75a26",
+   "mtime": 1795080523.7914393
+  }
+ },
+ "results": {
+  "results/stage15_size.json": {
+   "sha256": "d7e374fb5d073a92fc0dad77d2ffe701814f0c57b591dea0e6ad9960a721b1aa",
+   "mtime": 1796693960.6039157
+  },
+  "results/stage15_systems.json": {
+   "sha256": "14a1bbedfcdad3dd4ce50b2491447a8cac48ffefe1882cffb1ba1487aed2d392",
+   "mtime": 1796693905.517815
+  }
+ }
+}

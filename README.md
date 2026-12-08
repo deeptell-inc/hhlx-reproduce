@@ -6,7 +6,7 @@ Code, result files and manuscript source for
 > (`paper/main.pdf`).
 
 Every table of results in the manuscript is written from the result files by a script (the table that places the methods next
-to prior work is written by hand), and the numbers quoted in the text are checked against the result files. This repository lets you (1) verify that in under a minute, (2) rebuild the tables, Figs. 2 and 3 and the
+to prior work is written by hand), and the numbers quoted in the text are checked against the result files. This repository lets you (1) verify that in under a minute, (2) rebuild the tables, Figs. 1 to 3 and the
 PDF from the stored results, and (3) regenerate the results themselves.
 
 ## Requirements
@@ -27,8 +27,8 @@ python -m pytest tests/ -q
 Five tests: three self-checks of the sequential estimator (exact record identity, posterior-identity rule, a two-level
 learning run), the DC power-flow self-check with the time budgets of the stored runs, and `paper/check_numbers.py`.
 The last one asserts the numbers quoted in the text of `paper/main.tex` against `results/` at the quoted number of
-significant figures, checks that no run exceeds its time budget, and verifies the six manifests
-(`results/stage9_manifest.json` to `stage14_manifest.json`): SHA-256 of
+significant figures, checks that no run exceeds its time budget, and verifies the seven manifests
+(`results/stage9_manifest.json` to `stage15_manifest.json`): SHA-256 of
 every script and result file, and that every result was written after the code that produced it.
 
 ## 2. Tables, Figs. 2 and 3 and the PDF from the stored results
@@ -41,7 +41,7 @@ cd paper && python make_tables.py && python check_numbers.py
 cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main
 ```
 
-`make_tables.py` rewrites the table bodies of `main.tex`, `figs/fig2_detection.png` and `figs/fig3_budget.png`; on the stored results it leaves
+`make_tables.py` rewrites the table bodies of `main.tex` and the three figures in `figs/` (vector PDF, drawn at their printed size); on the stored results it leaves
 `main.tex` unchanged.
 
 ## 3. Regenerating the results
@@ -57,6 +57,7 @@ Seeds are fixed. Jobs run as separate OS processes with single-threaded BLAS; th
 | Stage 12 | `sh run_stage12_all.sh` | about 40 min | `results/stage12_*.json`, `stage12_manifest.json` |
 | Stage 13 | `sh run_stage13_all.sh` | about 7 h | `results/stage13_sweep.json`, `stage13_table.md`, `stage13_manifest.json` |
 | Stage 14 | `sh run_stage14_all.sh` | about 3.5 h | `results/stage14_system.json`, `stage14_table.md`, `stage14_manifest.json` |
+| Stage 15 | `sh run_stage15_all.sh` | about 8 h | `results/stage15_size.json`, `stage15_systems.json`, `stage15_table.md`, `stage15_manifest.json` |
 
 Order: stages 2 to 8, then 9, 10, 11, 12, 13 (each later stage imports the earlier scripts, and stages 11 to 13 read
 earlier results), then step 2 above. After rerunning one of stages 4, 6 or 8b alone, run
@@ -71,7 +72,7 @@ single jobs are listed there (for example `python stage9_sequential_qpe.py compa
 
 | Item | Script | Result files |
 |---|---|---|
-| Fig. 1 (infidelity against dephasing time) | `stage2_noise_compare.py` | `results/stage2_results.json`, `results/stage2_fidelity.png` (the figure) |
+| Fig. 1 (infidelity against dephasing time) | `stage2_noise_compare.py` | `results/stage2_results.json` |
 | Table I (learning stages, 100 repetitions) | `stage4_mmqcels_clockopt.py` | `results/stage4_results.json` |
 | Fig. 2 (detection probability) | `stage8_detection.py`, `stage8b_floors_and_detection_runs.py`, `stage9_sequential_qpe.py detect` | `results/stage8_detection.json`, `stage8_floors.json`, `stage9_detect.part*.json` |
 | Tables II, III (cost, miscalibration) | `stage9_sequential_qpe.py cost` | `results/stage9_cost.json` |
@@ -83,6 +84,7 @@ single jobs are listed there (for example `python stage9_sequential_qpe.py compa
 | Table XII (reservoir readout, forecasts) | `stage11_time_series.py` | `results/stage11_forecast.json` (from the other `stage11_*.json`) |
 | Fig. 3 (infidelity against budget), budget paragraphs of Secs. VIII and IX | `stage13_budget_sweep.py` | `results/stage13_sweep.json` |
 | Table XV (system register of finite lifetime), Sec. X | `stage14_system_noise.py` | `results/stage14_system.json` |
+| Tables XVI and XVII (problem size), Sec. XI | `stage15_size_dependence.py` | `results/stage15_systems.json`, `stage15_size.json` |
 | Table XIII (variational solver) | `stage12_nisq_baselines.py vqls` | `results/stage12_vqls.*.json` |
 | Table XIV (forecasting baselines) | `stage12_nisq_baselines.py qrc`, `qcl`, `dqi` | `results/stage12_qrc.*.json`, `stage12_qcl.*.json`, `stage12_dqi.*.json`, `stage11_forecast.json` |
 
@@ -101,8 +103,9 @@ quoted in the text; `paper/check_numbers.py` names the file for each of them.
 | `stage12_nisq_baselines.py` | Baselines without phase estimation: variational linear solver, quantum reservoir computing, quantum circuit learning, decoded quantum interferometry |
 | `stage13_budget_sweep.py` | The forecasting test and its baselines against the budget |
 | `stage14_system_noise.py` | The sequential estimator when the system register has a finite lifetime (two jump models, three systems) |
-| `run_stage9_all.sh` … `run_stage14_all.sh` | Full regeneration of one stage, with its manifest |
-| `results/` | Result files (JSON), four summary tables (`stage11_forecast.md`, `stage12_table.md`, `stage13_table.md`, `stage14_table.md`) and the manifests |
+| `stage15_size_dependence.py` | Size of every test system; the ridge readout with reservoirs of 16 to 128 nodes |
+| `run_stage9_all.sh` … `run_stage15_all.sh` | Full regeneration of one stage, with its manifest |
+| `results/` | Result files (JSON), five summary tables (`stage11_forecast.md`, `stage12_table.md`, `stage13_table.md`, `stage14_table.md`, `stage15_table.md`) and the manifests |
 | `paper/` | `main.tex`, `main.pdf`, `refs.bib`, `figs/`, `make_tables.py`, `check_numbers.py` |
 | `tests/` | The quick checks of step 1 |
 

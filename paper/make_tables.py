@@ -147,53 +147,92 @@ def table_miscal():
     return "\n".join(out)
 
 
+WIDE, COL = 6.99, 3.36                              # text width and column width of the template, in inches
+FIGDIR, FONT = "figs", (8, 7)                       # output directory; sizes of labels and of ticks and legends in points (make_qip.py sets all four for its class)
+INK, MUTE = "#0b0b0b", "#52514e"; COLOUR = {"mix": "#eb6834", "pro": "#1baf7a", "seq": "#2a78d6"}     # one colour per kind of estimator, in every figure
+
+
+def _plt():
+    """Figures are drawn at their printed size, so the text has the size of the captions (7 to 8 pt), and saved as vector PDF
+    with embedded TrueType fonts (the text stays searchable)."""
+    import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
+    plt.rcParams.update({"font.size": FONT[0], "axes.labelsize": FONT[0], "axes.titlesize": FONT[0], "xtick.labelsize": FONT[1], "ytick.labelsize": FONT[1], "legend.fontsize": FONT[1],
+                         "pdf.fonttype": 42, "axes.linewidth": 0.6, "xtick.color": MUTE, "ytick.color": MUTE, "axes.labelcolor": INK, "axes.titlecolor": INK})
+    return plt
+
+
+def _save(plt, fig, name, width):
+    assert abs(fig.get_size_inches()[0] - width) < 1e-9; fig.savefig(f"{FIGDIR}/{name}.pdf", metadata={"CreationDate": None}); plt.close(fig)   # no date: the file is reproducible
+
+
+def _axes(a):
+    a.grid(alpha=0.25, lw=0.5)
+    for sp in ("top", "right"): a.spines[sp].set_visible(False)
+
+
+def fig1():
+    """Solution infidelity against the dephasing time for the learning stages of stage 2 (median of three repetitions),
+    drawn from the stored results; the points without dephasing are placed at 10^4 and marked with the infinity sign."""
+    plt = _plt(); res = json.load(open("../results/stage2_results.json"))
+    style = {"BC": (COLOUR["mix"], "o", "-", "mixture (BC)"), "BC2": (COLOUR["pro"], "s", "-", "projective (BC2)"),
+             "QPE n_p=4": ("#b9a8de", "v", ":", "QPE, 4 bits"), "QPE n_p=6": ("#8266c4", "D", "--", "QPE, 6 bits"), "QPE n_p=8": ("#4b2e99", "^", "-.", "QPE, 8 bits")}
+    names = {"P5 random 4x4": r"Random $4\times4$", "P3 Poisson N=4": "Poisson $N=4$", "P3 Poisson N=8": "Poisson $N=8$", "P4 Toeplitz N=8": "Toeplitz $N=8$"}
+    narrow = WIDE < 6                                # a single-column class: legends in more rows
+    fig, ax = plt.subplots(1, 4, figsize=(WIDE, 2.5 if narrow else 2.2), sharey=True); assert list(res) == list(names)
+    for a, (name, r) in zip(ax, res.items()):
+        x = [1e4 if row["T2"] == "inf" else row["T2"] for row in r["rows"]]; assert x == [1e4, 3000.0, 1000.0, 300.0, 100.0]
+        for key, (col, mk, ls, lab) in style.items(): a.plot(x, [1 - row[key]["F_median"] for row in r["rows"]], color=col, marker=mk, ls=ls, lw=1.1, ms=3.5, label=lab)
+        a.set_xscale("log"); a.set_yscale("log"); a.set_xticks([1e2, 1e3, 1e4]); a.set_xticklabels([r"$10^2$", r"$10^3$", r"$\infty$"]); a.minorticks_off()
+        a.set_xlabel("" if narrow else r"dephasing time $T_2$"); a.set_title(names[name]); _axes(a)
+    ax[0].set_ylabel("infidelity $1-F$"); ax[0].set_yticks([1e-9, 1e-7, 1e-5, 1e-3, 1e-1])
+    if narrow: fig.supxlabel(r"dephasing time $T_2$", fontsize=FONT[0], y=0.02)
+    h, l = ax[0].get_legend_handles_labels(); fig.legend(h, l, loc="upper center", ncol=3 if narrow else 5, frameon=False, handlelength=2.6); fig.tight_layout(rect=(0, 0, 1, 0.84 if narrow else 0.91), w_pad=0.6)
+    _save(plt, fig, "fig1_T2_sweep", WIDE)
+
+
 def fig2():
     """Detection probability of a planted component versus the expected count S*w: mixture and projective (stage 8),
-    sequential (stage 9), and the binomial law P[N >= 4]."""
-    import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
-    from scipy.stats import poisson
+    sequential (stage 9), and the binomial law P[N >= 4].  One column wide, the two placements one above the other."""
+    plt = _plt(); from scipy.stats import poisson
     old = json.load(open("../results/stage8_detection.json")); new = load("stage9_detect"); fl = json.load(open("../results/stage8_floors.json"))
-    ink, mute = "#0b0b0b", "#52514e"; col = {"mix": "#eb6834", "pro": "#1baf7a", "seq": "#2a78d6"}
-    fig, ax = plt.subplots(1, 2, figsize=(7.0, 2.9), sharey=True)
+    fig, ax = plt.subplots(2, 1, figsize=(0.98 * COL, 4.0), sharex=True)
     for k, place in enumerate(("far", "adjacent")):
         a = ax[k]; floor = list(fl.values())[k] if isinstance(fl, dict) else fl[k]
-        xs = np.logspace(-0.2, 4.1, 200); a.plot(xs, poisson.sf(3, xs), color=mute, lw=1.2, zorder=1, label=r"binomial law $P[N\geq4]$")
+        xs = np.logspace(-0.2, 4.1, 200); a.plot(xs, poisson.sf(3, xs), color=MUTE, lw=1.0, zorder=1, label=r"binomial law $P[N\geq4]$")
         o = old[place]                                                # stage 8 also has w = 0.1 (above the floor)
-        a.plot([0.86 * r["w"] * r["S"] for r in o], [r["P_detect mixture"] for r in o], "o", ms=5.5, color=col["mix"], mec="white", mew=0.8, zorder=3, label="mixture (QMEGS-type)")
+        a.plot([0.86 * r["w"] * r["S"] for r in o], [r["P_detect mixture"] for r in o], "o", ms=4.5, color=COLOUR["mix"], mec="white", mew=0.6, zorder=3, label="mixture (QMEGS-type)")
         above = [r for r in o if r["w"] >= floor]; below = [r for r in o if r["w"] < floor]
-        a.plot([r["w"] * r["S"] for r in above], [r["P_detect projective"] for r in above], "s", ms=5.5, color=col["pro"], mec="white", mew=0.8, zorder=3, label="projective (5-bit register)")
-        a.plot([r["w"] * r["S"] for r in below], [r["P_detect projective"] for r in below], "s", ms=5.5, mfc="none", mec=col["pro"], mew=1.3, zorder=3, label="projective, below leakage floor")
-        a.plot([1.16 * r["S_w"] for r in new[place]], [r["P_detect"] for r in new[place]], "^", ms=6, color=col["seq"], mec="white", mew=0.8, zorder=4, label="sequential (single copy)")
-        a.set_xscale("log"); a.set_xlabel(r"expected count $S\,w$", color=ink); a.set_ylim(-0.06, 1.08); a.grid(alpha=0.25, lw=0.6)
-        a.set_title(("far from" if place == "far" else "adjacent to") + " the strong component", fontsize=9, color=ink)
-        for sp in ("top", "right"): a.spines[sp].set_visible(False)
-        a.tick_params(colors=mute, labelsize=8)
-    ax[0].set_ylabel("detection probability", color=ink); ax[1].legend(fontsize=6.5, frameon=False, loc="center right")
-    fig.tight_layout(); fig.savefig("figs/fig2_detection.png", dpi=220)
+        a.plot([r["w"] * r["S"] for r in above], [r["P_detect projective"] for r in above], "s", ms=4.5, color=COLOUR["pro"], mec="white", mew=0.6, zorder=3, label="projective (5 bits)")
+        a.plot([r["w"] * r["S"] for r in below], [r["P_detect projective"] for r in below], "s", ms=4.5, mfc="none", mec=COLOUR["pro"], mew=1.0, zorder=3, label="projective, below floor")
+        a.plot([1.16 * r["S_w"] for r in new[place]], [r["P_detect"] for r in new[place]], "^", ms=5, color=COLOUR["seq"], mec="white", mew=0.6, zorder=4, label="sequential (one copy)")
+        a.set_xscale("log"); a.set_ylim(-0.06, 1.08); a.set_ylabel("detection probability"); _axes(a)
+        a.set_title(("far from" if place == "far" else "adjacent to") + " the strong component")
+    ax[1].set_xlabel(r"expected count $S\,w$"); h, l = ax[0].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", ncol=2, frameon=False, columnspacing=1.0, handletextpad=0.3); fig.tight_layout(rect=(0, 0.13, 1, 1))
+    _save(plt, fig, "fig2_detection", 0.98 * COL)
 
 
 def fig3():
     """Solution infidelity against the time budget on the three ridge systems (stage 13): medians of ten runs, bars from the
-    lowest to the highest run.  Colours as in Fig. 2 (projective green, sequential blue)."""
-    import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
-    d = json.load(open("../results/stage13_sweep.json"))["points"]; ink, mute = "#0b0b0b", "#52514e"
-    style = {"projective": ("#1baf7a", "s", "-", "#1baf7a", "Projective HHL"), "sequential-coarse": ("#2a78d6", "^", "--", "white", r"Recycled sequential HHL, $\sigma_{\rm id}=0.005$"),
-             "sequential-fine": ("#2a78d6", "^", "-", "#2a78d6", "Recycled sequential HHL, finest resolution")}
-    fig, ax = plt.subplots(2, 3, figsize=(7.2, 4.1), sharex=True, sharey=True)
+    lowest to the highest run."""
+    plt = _plt(); d = json.load(open("../results/stage13_sweep.json"))["points"]
+    style = {"projective": (COLOUR["pro"], "s", "-", COLOUR["pro"], "Projective HHL"), "sequential-coarse": (COLOUR["seq"], "^", "--", "white", r"Recycled sequential HHL, $\sigma_{\rm id}=0.005$"),
+             "sequential-fine": (COLOUR["seq"], "^", "-", COLOUR["seq"], "Recycled sequential HHL, finest resolution")}
+    narrow = WIDE < 6; wd = WIDE if narrow else 0.92 * WIDE
+    fig, ax = plt.subplots(2, 3, figsize=(wd, 4.6 if narrow else 3.7), sharex=True, sharey=True)
     for i, noise in enumerate(("T2=inf", "T2=300.0")):
         for j, (c, name) in enumerate(SERIES):
             a = ax[i, j]
             for k, (m, (col, mk, ls, mfc, lab)) in enumerate(style.items()):
                 ps = sorted((p for p in d if (p["series"], p["noise"], p["method"]) == (c, noise, m)), key=lambda p: p["mult"]); assert len(ps) == 6
                 x = np.array([p["mult"] for p in ps]) * (1 + 0.07 * (k - 1)); y = np.array([p["1-F"] for p in ps]); r = np.array([p["runs"]["1-F"] for p in ps])
-                a.errorbar(x, y, yerr=[y - r.min(1), r.max(1) - y], color=col, marker=mk, ls=ls, lw=1.2, ms=4.5, mfc=mfc, mec=col, mew=1.0, elinewidth=0.6, label=lab)
-            a.set_xscale("log"); a.set_yscale("log"); a.grid(alpha=0.25, lw=0.6); a.tick_params(colors=mute, labelsize=7)
-            a.set_title(f"{name.replace('--', chr(8211))}, {'no dephasing' if noise == 'T2=inf' else '$T_2=300$'}", fontsize=8, color=ink)
-            for sp in ("top", "right"): a.spines[sp].set_visible(False)
-            if i == 1: a.set_xlabel("time budget", fontsize=8, color=ink)
-            if j == 0: a.set_ylabel("infidelity $1-F$", fontsize=8, color=ink)
-    h, l = ax[0, 0].get_legend_handles_labels(); fig.legend(h, l, loc="upper center", ncol=3, fontsize=7, frameon=False); fig.tight_layout(rect=(0, 0, 1, 0.94))
-    fig.savefig("figs/fig3_budget.png", dpi=220); plt.close(fig)
+                a.errorbar(x, y, yerr=[y - r.min(1), r.max(1) - y], color=col, marker=mk, ls=ls, lw=1.1, ms=4, mfc=mfc, mec=col, mew=0.9, elinewidth=0.6, label=lab)
+            a.set_xscale("log"); a.set_yscale("log"); _axes(a)
+            a.set_title(f"{name.replace('--', chr(8211))}{chr(10) if narrow else ', '}{'no dephasing' if noise == 'T2=inf' else '$T_2=300$'}")
+            if i == 1: a.set_xlabel("time budget")
+            if j == 0: a.set_ylabel("infidelity $1-F$")
+    h, l = ax[0, 0].get_legend_handles_labels(); fig.legend(h, l, loc="upper center", ncol=1 if narrow else 3, frameon=False); fig.tight_layout(rect=(0, 0, 1, 0.86 if narrow else 0.94))
+    _save(plt, fig, "fig3_budget", wd)
 
 
 def table_poly():
@@ -296,6 +335,38 @@ def table_system():
     return "\n".join(out)
 
 
+def _e(x): return f"{x:.2g}" if x >= 1e-3 else f"{x:.1e}".replace("e-0", "e-")       # 0.047, 9.3e-5
+
+
+def _e2(x): return f"{x:.3f}" if x >= 0.01 else f"{x:.1e}".replace("e-0", "e-")               # 0.018, 3.0e-4
+
+
+def table_systems():
+    """Size of every test system (stage 15): unknowns, system qubits, condition number, smallest gap, and the components
+    above 1e-3 of the input and of the solution."""
+    d = json.load(open("../results/stage15_systems.json")); rows = []
+    names = {"P5 random 4x4": r"Random $4\times4$", "P3 Poisson N=4": "Poisson $N=4$", "P3 Poisson N=8": "Poisson $N=8$", "P4 Toeplitz N=8": "Toeplitz $N=8$", "case9": "9-bus",
+             "case14": "14-bus", "case30": "30-bus", "case118": "118-bus", "narma2": "NARMA2 readout", "mackey-glass": "Mackey--Glass readout", "lorenz": "Lorenz readout"}
+    assert list(d) == list(names)
+    for k, r in d.items():
+        kap = f"{r['kappa']:.1f}" if r["kappa"] < 10 else (f"{r['kappa']:.0f}" if r["kappa"] < 1e3 else f"{r['kappa']:.1e}".replace("e+0", "e"))
+        rows.append(f"{names[k]} & {r['N']} & {int(np.ceil(np.log2(r['N'])))} & {kap} & {_e(r['min_gap'])} & {r['in_b']} & {r['in_x']}\\\\" + ("\n\\midrule" if k in ("P4 Toeplitz N=8", "case118") else ""))
+    return "\n".join(rows)
+
+
+def table_family():
+    """The ridge systems with reservoirs of 16 to 128 nodes (stage 15), ten budget units, nine settings (three series, three
+    draws of the reservoir) per size."""
+    d = json.load(open("../results/stage15_size.json")); rows = []
+    for n in (16, 32, 64, 128):
+        f = [p for p in d if p["N"] == n and p["resolution"] == "fine"]; c = [p for p in d if p["N"] == n and p["resolution"] == "coarse" and p["mult"] == 10]
+        assert len(f) == len(c) == 9 and all(len(p["runs"]["dev"]) == 5 for p in f) and all(len(p["runs"]["dev"]) == 10 for p in c)
+        x = [p["in_x"] for p in f]
+        rows.append(f"{n} & {min(x)}--{max(x)} & {sum(p['reproduced'] == 5 for p in f)} & {sum(p['reproduced'] for p in f)} & {_e2(np.median([p['1-F'] for p in f]))} & {_e2(max(p['1-F'] for p in f))} & "
+                    f"{sum(p['reproduced'] >= 8 for p in c)} & {sum(p['reproduced'] for p in c)}\\\\")
+    return "\n".join(rows)
+
+
 def splice(tex, label, body):
     i = tex.index(r"\label{" + label + "}"); t_end = tex.index(r"\end{tabular}", i); h = tex.index(r"\midrule", i, t_end) + len(r"\midrule")
     b = tex.find(r"\bottomrule", h, t_end); e = b if b >= 0 else t_end           # body = between the header rule and the bottom rule
@@ -307,4 +378,5 @@ if __name__ == "__main__":
     tex = splice(tex, "tab:learn", table1()); tex = splice(tex, "tab:clock", table2()); tex = splice(tex, "tab:qoi", table4())
     tex = splice(tex, "tab:matched", table_matched()); tex = splice(tex, "tab:matchedC", table_matchedC()); tex = splice(tex, "tab:qoiseq", table_qoiseq())
     tex = splice(tex, "tab:window", table_window()); tex = splice(tex, "tab:cost", table_cost()); tex = splice(tex, "tab:miscal", table_miscal()); tex = splice(tex, "tab:poly", table_poly()); tex = splice(tex, "tab:grid", table_grid()); tex = splice(tex, "tab:vqls", table_vqls()); tex = splice(tex, "tab:series", table_series()); tex = splice(tex, "tab:nisq", table_nisq()); tex = splice(tex, "tab:system", table_system())
-    open("main.tex", "w").write(tex); fig2(); fig3(); print("tables, Fig. 2 and Fig. 3 regenerated")
+    tex = splice(tex, "tab:systems", table_systems()); tex = splice(tex, "tab:family", table_family())
+    open("main.tex", "w").write(tex); fig1(); fig2(); fig3(); print("tables and Figs. 1 to 3 regenerated")

@@ -265,7 +265,7 @@ assert min(list(base("case14", "T2=300.0").values()) + [pro10("case14", "T2=300.
 b30 = base("case30", "T2=inf"); l30 = [b30[m_] for m_ in mixt + ("QPE histogram, 6 bits",)] + [pro10("case30", "T2=inf")["1-F"]]; assert f"{min(l30):.2f}" == "0.67" and f"{max(l30):.2f}" == "0.77"
 assert f"{seq10('case30', 'T2=inf')[-1]['1-F']:.3f}" == "0.066" and f"{b30['QPE histogram, 10 bits']:.3f}" == "0.064"
 assert min(list(base("case30", "T2=300.0").values()) + [pro10("case30", "T2=300.0")["1-F"]] + [v["1-F"] for v in seq10("case30", "T2=300.0")]) > 0.6
-# abstract: without dephasing the sequential estimator alone finds the weak 9-bus component
+# Sec. VII and the conclusions: without dephasing the sequential estimator alone finds the weak 9-bus component
 assert min(list(base("case9", "T2=inf").values()) + [pro10("case9", "T2=inf")["1-F"]]) > 0.18 and max(seq10("case9", "T2=inf")[0]["runs"]["1-F"]) < 1e-6
 # stored learned eigenvalues (Sec. VII): a run assigns a value to component j when the learned value nearest to it is nearer to it than to any other eigenvalue
 def asg(c_, j, mu): mu = np.asarray(mu, float); return len(mu) > 0 and int(np.argmin(abs(_lam[c_] - mu[np.argmin(abs(mu - _lam[c_][j]))]))) == j
@@ -502,6 +502,38 @@ assert sum(m_ == 8 for m_ in _r14("poisson8", "depolarising", "30000")["runs"]["
 assert all(len(r_["runs"][k_]) == 10 and all(len(a_) == len(b_) for a_, b_ in zip(r_["runs"]["mu"], r_["runs"][k_])) for s_ in _sy for r_ in [_i14[s_]] + [_r14(s_, m_, t_) for m_ in ("redraw", "depolarising") for t_ in _T14] for k_ in ("weights", "counts"))
 M14 = json.load(open("../results/stage14_manifest.json")); assert len(M14["code"]) == 4 and list(M14["results"]) == ["results/stage14_system.json"] and all(_sha(p_) == v["sha256"] for p_, v in list(M14["code"].items()) + list(M14["results"].items()))
 assert min(v["mtime"] for v in M14["results"].values()) > max(v["mtime"] for v in M14["code"].values())
+
+# --- dependence on the problem size (Sec. XI, Tables XVI and XVII, stage 15)
+SY = json.load(open("../results/stage15_systems.json")); SZ = json.load(open("../results/stage15_size.json")); _nodes = (16, 32, 64, 128)
+assert [SY[k_]["in_x"] for k_ in _grid] == [6, 3, 14, 27] and [SY[k_]["N"] for k_ in _grid] == [8, 13, 29, 117] and len(SY) == 11
+sig(SY["case9"]["min_gap"], 0.047); sig(SY["case118"]["min_gap"], 9.3e-5); assert all(SY[c_]["N"] == 16 and SY[c_]["kappa"] <= 100 + 1e-9 for c_ in _ser)
+_s16 = lambda c_, q_: next(v_ for k_, v_ in json.load(open(f"../results/stage10_scale.{c_}.x16.json")).items() if isinstance(v_, dict) and k_.startswith("sequential") and "0.00500" not in k_)[q_]
+assert _s16("case30", "1-F") < 1e-6 and f"{_s16('case118', '1-F'):.3f}" == "0.008"                              # learned / not learned at sixteen units
+_z = lambda res_, n_, x_=10: [p_ for p_ in SZ if p_["resolution"] == res_ and p_["N"] == n_ and p_["mult"] == x_]
+assert len(SZ) == 180 and all(len(_z("fine", n_)) == 9 and len(_z("coarse", n_)) == 9 and all(len(p_["runs"]["dev"]) == 5 for p_ in _z("fine", n_)) and all(len(p_["runs"]["dev"]) == 10 for p_ in _z("coarse", n_)) for n_ in _nodes)
+assert all(p_["reproduced"] == sum(d_ < 1e-3 for d_ in p_["runs"]["dev"]) and p_["kappa"] <= 100 + 1e-9 and max(p_["runs"]["T"]) <= p_["budget"] * (1 + 1e-9) for p_ in SZ)
+assert all(np.isclose(p_["budget"], p_["mult"] * _bud[p_["series"]] / 10) for p_ in SZ) and {p_["sig_id"] for p_ in SZ if p_["resolution"] == "fine"} == {3e-4} and {p_["sig_id"] for p_ in SZ if p_["resolution"] == "coarse"} == {0.005}
+_ix = lambda cs_: [p_["in_x"] for p_ in SZ if p_["series"] in cs_ and p_["resolution"] == "fine"]
+assert (min(_ix(("mackey-glass", "lorenz"))), max(_ix(("mackey-glass", "lorenz")))) == (5, 10) and (min(_ix(("narma2",))), max(_ix(("narma2",)))) == (12, 33)
+assert [sum(p_["reproduced"] == 5 for p_ in _z("fine", n_)) for n_ in _nodes] == [8, 8, 8, 9] and [sum(p_["reproduced"] for p_ in _z("fine", n_)) for n_ in _nodes] == [43, 42, 40, 45]
+assert [sum(p_["reproduced"] >= 8 for p_ in _z("coarse", n_)) for n_ in _nodes] == [3, 4, 6, 4]
+assert sum(p_["reproduced"] for n_ in _nodes for p_ in _z("fine", n_)) == 170 and sum(len(p_["runs"]["dev"]) for n_ in _nodes for p_ in _z("fine", n_)) == 180 and len({(p_["N"], p_["seed"]) for p_ in SZ}) == 12   # discussion: twelve reservoirs, finest resolution
+_c16 = lambda c_, x_=10: [p_["reproduced"] for p_ in sorted(_z("coarse", 16, x_), key=lambda p_: p_["seed"]) if p_["series"] == c_]; assert _c16("lorenz") == [10, 0, 1]
+_ch = [abs(a_["reproduced"] - b_["reproduced"]) for n_ in _nodes for a_ in _z("coarse", n_, 10) for b_ in _z("coarse", n_, 1) if (a_["series"], a_["seed"]) == (b_["series"], b_["seed"])]
+assert len(_ch) == 36 and sum(x_ <= 2 for x_ in _ch) == 32
+for p_ in SZ:                                     # the 16-node reservoir with seed 2 is that of Table XII: the same runs as stage 13
+    if p_["N"] == 16 and p_["seed"] == 2: assert np.allclose(p_["runs"]["1-F"], _f(p_["series"], "T2=inf", "sequential-" + p_["resolution"], p_["mult"], "runs")["1-F"][:len(p_["runs"]["1-F"])])
+assert _c16("mackey-glass")[1:] != [10, 10] and _c16("lorenz")[1:] != [10, 10]                                  # other draws change the outcome at 0.005 (Sec. VIII)
+sig(SY["case9"]["kappa"], 59); sig(SY["case118"]["kappa"], 2.9e3); sig(_s16("case30", "1-F"), 9.6e-7); assert [SY[k_]["kappa"] for k_ in _grid] == sorted(SY[k_]["kappa"] for k_ in _grid)
+assert max(int((np.abs(S12.GRID.problem(k_)[0]) > 1e-12).sum(1).max()) for k_ in _grid) == 9 and all(not (np.abs(S11.system(c_)["a"]) < 1e-12).any() for c_ in _ser)   # sparse power-flow matrices, dense ridge matrices
+assert max(p_["in_x"] for p_ in SZ if p_["series"] != "narma2") <= 10 and max(p_["in_x"] for p_ in SZ) == 33                                                  # "within a few tens"
+# abstract and introduction (scope paragraphs): 27 components at 117 unknowns; 6, 3, 14, 27 for 8 to 117 unknowns; readout family 5-10 on two series, 12 rising to 21-33 on NARMA2
+_nx = lambda c_, n_: sorted(p_["in_x"] for p_ in SZ if p_["series"] == c_ and p_["N"] == n_ and p_["resolution"] == "fine")
+assert _nx("narma2", 16) == [12, 12, 12] and (_nx("narma2", 128)[0], _nx("narma2", 128)[-1]) == (21, 33) and all(5 <= x_ <= 10 for c_ in ("mackey-glass", "lorenz") for n_ in _nodes for x_ in _nx(c_, n_))
+assert [float(np.median(_nx("narma2", n_))) for n_ in _nodes] == sorted(float(np.median(_nx("narma2", n_))) for n_ in _nodes)        # rises with the size
+assert SY["case118"]["in_x"] == 27 and SY["case118"]["N"] == 117 and SY["case9"]["N"] == 8 and {p_["N"] for p_ in SZ} == {16, 32, 64, 128}
+M15 = json.load(open("../results/stage15_manifest.json")); assert len(M15["code"]) == 4 and len(M15["results"]) == 2 and all(_sha(p_) == v["sha256"] for p_, v in list(M15["code"].items()) + list(M15["results"].items()))
+assert min(v["mtime"] for v in M15["results"].values()) > max(v["mtime"] for v in M15["code"].values())
 
 # --- provenance: the manifest matches the files, and every stage-9 result is newer than the code that produced it
 import hashlib
